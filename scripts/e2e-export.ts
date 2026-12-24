@@ -79,7 +79,7 @@ async function main(): Promise<void> {
   await answer(4, { body: "外す回答" });
   await answer(5, { body: Array.from({ length: 25 }, (_, n) => `長文の回答 ${n + 1} 行目 👍`).join("\n") });
   await post(`${api}/${session.id}/materials`, {
-    data: { module: "01_環境", title: "演習環境", url: "URL ではない文字列", body: `ログイン先\nパスワード\n${DUMMY_SECRET}` },
+    data: { module: "01_環境", title: "演習環境", url: "URL ではない文字列", body: `ログイン先\nパスワード\n${DUMMY_SECRET}`, imageKey: await upload() },
   });
   await post(`${api}/${session.id}/materials`, {
     data: { module: "02_補足", title: "外す参考情報", url: "https://example.com/ref" },
@@ -108,7 +108,7 @@ async function main(): Promise<void> {
   const loaded = await page.locator("#export-doc img").evaluateAll(
     (els) => els.filter((e) => (e as HTMLImageElement).naturalWidth > 0).length,
   );
-  check("画像が全て表示され保存ボタンが有効になる", loaded === 2, `${loaded} 枚`);
+  check("画像が全て表示され保存ボタンが有効になる", loaded === 3, `${loaded} 枚`);
 
   const seq = await page.locator(".export-question .question").evaluateAll((els) =>
     els.map((e) => /連番質問(\d+)/.exec(e.textContent ?? "")?.[1]).filter(Boolean).map(Number),
@@ -149,7 +149,11 @@ async function main(): Promise<void> {
   check("戻した質問は印刷に出る", printed.includes("連番質問11 "));
   check("外した返信だけが印刷に出ない", !printed.includes("外す回答") && printed.includes("残す回答"));
   check("外した参考情報が印刷と目次に出ない", !printed.includes("外す参考情報"));
-  check("外した画像だけが印刷に出ない", (await page.locator("#export-doc img:visible").count()) === 1);
+  check(
+    "外した画像だけが印刷に出ない",
+    (await page.locator(".export-question img:visible").count()) === 1 &&
+      (await page.locator(".export-material img:visible").count()) === 1,
+  );
   check("操作 UI が印刷に出ない", (await page.locator(".export-bar:visible, .export-toggle:visible").count()) === 0);
   check(
     "質問番号が振り直される",
@@ -161,6 +165,14 @@ async function main(): Promise<void> {
   const pdf = await page.pdf({ preferCSSPageSize: true });
   check("PDF を生成できる", pdf.subarray(0, 5).toString() === "%PDF-", `${Math.round(pdf.length / 1024)} KB`);
   if (process.env.E2E_PDF_OUT) writeFileSync(process.env.E2E_PDF_OUT, pdf);
+
+  await page.emulateMedia({ media: "screen" });
+  await toggle('.export-material figure .export-toggle');
+  await page.emulateMedia({ media: "print" });
+  check(
+    "参考情報の画像だけを外せる",
+    (await page.locator(".export-material img:visible").count()) === 0 && (await page.locator("#m1:visible").count()) === 1,
+  );
 
   // ---------- 保存しない・未ログイン ----------
   await page.emulateMedia({ media: "screen" });

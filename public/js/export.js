@@ -164,7 +164,7 @@
     const showUrl = url && !(m.body || "").includes(m.url);
     return `<div id="${no ? `m${no}` : ""}" class="export-material${outClass(isOut(key))}">
       <header><h4>${esc(mask(m.title))}</h4>${toggle(key, "参考情報")}</header>
-      ${showUrl ? `<p>${AnonQA.linkify(url)}</p>` : ""}${bodyHtml(m.body)}</div>`;
+      ${showUrl ? `<p>${AnonQA.linkify(url)}</p>` : ""}${bodyHtml(m.body)}${imageHtml(m.id, m.imageKey, "参考情報")}</div>`;
   }
 
   function groupBy(list, keyOf) {

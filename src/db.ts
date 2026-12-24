@@ -284,7 +284,15 @@ export async function getPublicQuestion(
 }
 
 export function publicMaterial(m: MaterialRow) {
-  return { id: m.id, module: m.module, title: m.title, url: m.url, body: m.body, sortOrder: m.sort_order };
+  return {
+    id: m.id,
+    module: m.module,
+    title: m.title,
+    url: m.url,
+    body: m.body,
+    imageKey: m.image_key,
+    sortOrder: m.sort_order,
+  };
 }
 
 export async function listMaterials(env: Env, sessionId: string) {

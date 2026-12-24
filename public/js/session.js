@@ -803,6 +803,7 @@
             ? `<a href="${esc(m.url)}" target="_blank" rel="noopener noreferrer"><strong>${esc(m.title)}</strong></a>`
             : `<strong>${esc(m.title)}</strong>`}
           ${m.body ? `<p class="material-body">${AnonQA.linkify(m.body)}</p>` : ""}
+          ${m.imageKey ? `<a href="${imageUrl(m.imageKey)}" target="_blank" rel="noopener" data-lightbox><img class="question-image" src="${imageUrl(m.imageKey)}" alt="添付画像" loading="lazy"></a>` : ""}
         </div>`).join("");
       html += "</div>";
     }

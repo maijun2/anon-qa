@@ -100,9 +100,13 @@
           <input id="material-title" class="input" placeholder="タイトル(必須)" style="flex: 2;" required>
         </div>
         <input id="material-url" class="input" placeholder="URL(任意)" style="margin-bottom: 8px;">
-        <textarea id="material-body" class="textarea" rows="2" placeholder="メモ(任意)"></textarea>
+        <textarea id="material-body" class="textarea" rows="2" placeholder="メモ(任意。画像の貼り付けも可能)"></textarea>
+        <div class="material-image-slot"></div>
         <div class="form-row">
-          <span></span>
+          <label class="btn btn-ghost btn-small file-label">
+            画像を添付
+            <input type="file" class="material-image-input" accept="image/png,image/jpeg,image/gif,image/webp">
+          </label>
           <button type="submit" class="btn btn-primary">追加</button>
         </div>
       </form>

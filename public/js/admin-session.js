@@ -19,6 +19,12 @@
     answerDraft: "",
     answerPendingImage: null,
     editingMaterialId: null,
+    // 参考情報の添付画像。追加フォーム(add)と編集フォーム(edit)で別々に持つ。
+    // pending = 未送信の画像 / removed = 登録済み画像を外す指定(保存時に反映)
+    materialImages: {
+      add: { pending: null, removed: false },
+      edit: { pending: null, removed: false },
+    },
     editingSurveyId: null,
     // 一括モデレーション(選択モード)
     bulkMode: false,
@@ -515,12 +521,7 @@
         const body = $("question-detail").querySelector(".answer-input").value.trim();
         const pending = state.answerPendingImage;
         if (!body && !pending) return;
-        let imageKey;
-        if (pending) {
-          const form = new FormData();
-          form.append("file", pending.file);
-          imageKey = (await AdminQA.api(`/sessions/${sessionId}/images`, { method: "POST", body: form })).imageKey;
-        }
+        const imageKey = pending ? await uploadImageFile(pending.file) : undefined;
         const data = await AdminQA.api(`/sessions/${sessionId}/questions/${q.id}/answers`, {
           method: "POST",
           body: JSON.stringify({ body, imageKey }),
@@ -574,16 +575,28 @@
   const ALLOWED_IMAGE_TYPES = ["image/png", "image/jpeg", "image/gif", "image/webp"];
   const isAllowedImage = (type) => ALLOWED_IMAGE_TYPES.includes(type);
 
-  function setAnswerPendingImage(file) {
-    if (!file) return;
+  /** 添付できる画像か(回答・参考情報で共通)。できなければ理由を表示して false */
+  function checkImageFile(file) {
+    if (!file) return false;
     if (!isAllowedImage(file.type)) {
       alert("画像は PNG / JPEG / GIF / WebP 形式のみ添付できます");
-      return;
+      return false;
     }
     if (file.size > 5 * 1024 * 1024) {
       alert("画像は 1 枚 5MB 以下にしてください");
-      return;
+      return false;
     }
+    return true;
+  }
+
+  async function uploadImageFile(file) {
+    const form = new FormData();
+    form.append("file", file);
+    return (await AdminQA.api(`/sessions/${sessionId}/images`, { method: "POST", body: form })).imageKey;
+  }
+
+  function setAnswerPendingImage(file) {
+    if (!checkImageFile(file)) return;
     clearAnswerPendingImage();
     state.answerPendingImage = { file, previewUrl: URL.createObjectURL(file) };
     renderDetail();
@@ -704,8 +717,13 @@
             <input class="input" data-field="title" value="${esc(m.title)}" placeholder="タイトル" style="flex: 2;">
           </div>
           <input class="input" data-field="url" value="${esc(m.url || "")}" placeholder="URL" style="margin-bottom: 8px;">
-          <textarea class="textarea" data-field="body" rows="2" placeholder="メモ">${esc(m.body || "")}</textarea>
+          <textarea class="textarea" data-field="body" rows="2" placeholder="メモ(画像の貼り付けも可能)">${esc(m.body || "")}</textarea>
+          <div class="material-image-slot">${materialImageSlotHtml("edit")}</div>
           <div class="admin-item-actions">
+            <label class="btn btn-ghost btn-small file-label">
+              画像を添付
+              <input type="file" class="material-image-input" accept="image/png,image/jpeg,image/gif,image/webp">
+            </label>
             <button class="btn btn-primary btn-small" data-action="save-material">保存</button>
             <button class="btn btn-ghost btn-small" data-action="cancel-material">キャンセル</button>
           </div>` : `
@@ -716,6 +734,7 @@
               : `<strong>${esc(m.title)}</strong>`}
           </div>
           ${m.body ? `<p class="material-body">${AnonQA.linkify(m.body)}</p>` : ""}
+          ${m.imageKey ? `<a href="${imageUrl(m.imageKey)}" target="_blank" rel="noopener" data-lightbox><img class="question-image" src="${imageUrl(m.imageKey)}" alt="添付画像" loading="lazy"></a>` : ""}
           <div class="admin-item-actions">
             <button class="btn btn-small btn-ghost" data-action="move-up" ${index === 0 ? "disabled" : ""}>↑</button>
             <button class="btn btn-small btn-ghost" data-action="move-down" ${index === state.materials.length - 1 ? "disabled" : ""}>↓</button>
@@ -726,9 +745,97 @@
     $("material-empty").hidden = state.materials.length > 0;
   }
 
+  // ---------- 参考情報の画像添付 ----------
+  /** フォーム内の要素が追加・編集どちらのものかを返す */
+  const materialScope = (el) => (el.closest("#material-form") ? "add" : "edit");
+
+  function materialImageSlotHtml(scope) {
+    const { pending, removed } = state.materialImages[scope];
+    if (pending) {
+      return `<div class="image-preview">
+        <img src="${pending.previewUrl}" alt="添付画像プレビュー">
+        <button type="button" class="btn btn-ghost btn-small" data-image-action="cancel">添付を取り消す</button>
+      </div>`;
+    }
+    const editing = scope === "edit" && state.materials.find((x) => x.id === state.editingMaterialId);
+    if (!editing || !editing.imageKey) return "";
+    if (removed) {
+      return `<div class="image-preview">
+        <span class="muted small">保存すると画像が外れます</span>
+        <button type="button" class="btn btn-ghost btn-small" data-image-action="restore">元に戻す</button>
+      </div>`;
+    }
+    return `<div class="image-preview">
+      <img src="${imageUrl(editing.imageKey)}" alt="登録済みの画像">
+      <button type="button" class="btn btn-ghost btn-small" data-image-action="remove">画像を外す</button>
+    </div>`;
+  }
+
+  /** 画像欄だけを描き直す(フォーム全体を描き直すと入力中の文字が消えるため) */
+  function renderMaterialImageSlot(scope) {
+    const slot = document.querySelector(
+      scope === "add" ? "#material-form .material-image-slot" : "#material-list .material-image-slot",
+    );
+    if (slot) slot.innerHTML = materialImageSlotHtml(scope);
+  }
+
+  function resetMaterialImage(scope) {
+    const image = state.materialImages[scope];
+    if (image.pending) URL.revokeObjectURL(image.pending.previewUrl);
+    image.pending = null;
+    image.removed = false;
+  }
+
+  function setMaterialImage(scope, file) {
+    if (!checkImageFile(file)) return;
+    resetMaterialImage(scope);
+    state.materialImages[scope].pending = { file, previewUrl: URL.createObjectURL(file) };
+    renderMaterialImageSlot(scope);
+  }
+
+  /** 送信する imageKey。undefined = 変更なし / null = 外す(API の PATCH 仕様に対応) */
+  async function resolveMaterialImageKey(scope) {
+    const { pending, removed } = state.materialImages[scope];
+    if (pending) return uploadImageFile(pending.file);
+    return removed ? null : undefined;
+  }
+
+  $("tab-materials").addEventListener("change", (ev) => {
+    const input = ev.target.closest(".material-image-input");
+    if (!input || !input.files || !input.files[0]) return;
+    setMaterialImage(materialScope(input), input.files[0]);
+    input.value = "";
+  });
+
+  $("tab-materials").addEventListener("paste", (ev) => {
+    const items = ev.target.closest("textarea") && ev.clipboardData && ev.clipboardData.items;
+    if (!items) return;
+    for (const item of items) {
+      if (isAllowedImage(item.type)) {
+        ev.preventDefault();
+        setMaterialImage(materialScope(ev.target), item.getAsFile());
+        return;
+      }
+    }
+  });
+
+  $("tab-materials").addEventListener("click", (ev) => {
+    const btn = ev.target.closest("[data-image-action]");
+    if (!btn) return;
+    const scope = materialScope(btn);
+    resetMaterialImage(scope); // cancel / restore は初期状態(登録済みの画像があればそれ)に戻す
+    if (btn.dataset.imageAction === "remove") state.materialImages[scope].removed = true;
+    renderMaterialImageSlot(scope);
+  });
+
   $("material-form").addEventListener("submit", async (ev) => {
     ev.preventDefault();
+    // 画像の送信中に再度押されて二重登録になるのを防ぐ
+    const submitBtn = ev.target.querySelector('[type="submit"]');
+    if (submitBtn.disabled) return;
+    submitBtn.disabled = true;
     try {
+      const imageKey = await resolveMaterialImageKey("add");
       await AdminQA.api(`/sessions/${sessionId}/materials`, {
         method: "POST",
         body: JSON.stringify({
@@ -736,14 +843,19 @@
           title: $("material-title").value,
           url: $("material-url").value,
           body: $("material-body").value,
+          imageKey,
         }),
       });
       $("material-title").value = "";
       $("material-url").value = "";
       $("material-body").value = "";
+      resetMaterialImage("add");
+      renderMaterialImageSlot("add");
       await reloadMaterials();
     } catch (e) {
       alert(e.message);
+    } finally {
+      submitBtn.disabled = false;
     }
   });
 
@@ -762,23 +874,31 @@
     const action = btn.dataset.action;
     try {
       if (action === "edit-material") {
+        resetMaterialImage("edit");
         state.editingMaterialId = m.id;
         renderMaterials();
       }
       if (action === "cancel-material") {
+        resetMaterialImage("edit");
         state.editingMaterialId = null;
         renderMaterials();
       }
       if (action === "save-material") {
-        await AdminQA.api(`/sessions/${sessionId}/materials/${m.id}`, {
-          method: "PATCH",
-          body: JSON.stringify({
-            module: card.querySelector('[data-field="module"]').value,
-            title: card.querySelector('[data-field="title"]').value,
-            url: card.querySelector('[data-field="url"]').value,
-            body: card.querySelector('[data-field="body"]').value,
-          }),
-        });
+        // 画像の送信を待つ間に一覧が描き直されても入力を失わないよう、先に値を読み取る
+        const input = Object.fromEntries(
+          ["module", "title", "url", "body"].map((f) => [f, card.querySelector(`[data-field="${f}"]`).value]),
+        );
+        btn.disabled = true;
+        try {
+          const imageKey = await resolveMaterialImageKey("edit");
+          await AdminQA.api(`/sessions/${sessionId}/materials/${m.id}`, {
+            method: "PATCH",
+            body: JSON.stringify({ ...input, imageKey }),
+          });
+        } finally {
+          btn.disabled = false;
+        }
+        resetMaterialImage("edit");
         state.editingMaterialId = null;
         await reloadMaterials();
       }
