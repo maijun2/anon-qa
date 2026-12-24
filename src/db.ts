@@ -215,11 +215,11 @@ export async function listQuestions(
   // answers はページ内の質問のぶんだけロードする(全件ロードしない)
   const answersByQuestion = new Map<string, PublicAnswer[]>();
   if (page.length > 0) {
-    const placeholders = page.map(() => "?").join(",");
+    // D1 のバインド変数は 1 クエリ 100 個までのため、ID は JSON 配列 1 個にまとめて渡す
     const answers = await env.DB.prepare(
-      `SELECT * FROM answers WHERE question_id IN (${placeholders}) ORDER BY created_at ASC`,
+      "SELECT * FROM answers WHERE question_id IN (SELECT value FROM json_each(?)) ORDER BY created_at ASC",
     )
-      .bind(...page.map((q) => q.id))
+      .bind(JSON.stringify(page.map((q) => q.id)))
       .all<AnswerRow>();
     for (const a of answers.results) {
       const list = answersByQuestion.get(a.question_id) ?? [];
