@@ -106,6 +106,9 @@ async function handlePage(request: Request, env: Env, seg: string[], url: URL): 
     if (seg.length === 4 && seg[1] === "s" && seg[3] === "present") {
       return env.ASSETS.fetch(assetRequest(url, "/admin/present.html"));
     }
+    if (seg.length === 4 && seg[1] === "s" && seg[3] === "export") {
+      return env.ASSETS.fetch(assetRequest(url, "/admin/export.html"));
+    }
   }
   return env.ASSETS.fetch(request);
 }
