@@ -11,7 +11,8 @@
     "test:coverage": "vitest run --coverage",
     "capture-screenshots": "tsx scripts/capture-screenshots.ts",
     "e2e:ui": "tsx scripts/e2e-ui.ts",
-    "e2e:main": "tsx scripts/e2e-main-flow.ts"
+    "e2e:main": "tsx scripts/e2e-main-flow.ts",
+    "e2e:export": "tsx scripts/e2e-export.ts"
   },
   "devDependencies": {
     "@cloudflare/vitest-pool-workers": "^0.18.6",

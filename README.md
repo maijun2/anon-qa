@@ -35,6 +35,7 @@ E2E(Playwright)は `npm run dev` を別ターミナルで起動した状態で�
 ```bash
 npm run e2e:ui    # 講師 2 ペイン UI(sticky・回答送信)
 npm run e2e:main  # 主要導線: 入室 → 質問 → 投票 → 講師回答 → 投影
+npm run e2e:export # PDF 出力(除外・伏せ字・印刷表示)
 ```
 
 ## 初回セットアップ(本番)
@@ -77,6 +78,7 @@ Turnstile widget の許可ドメイン(ダッシュボード → Turnstile → D
 3. 参加者にコードまたは入室 URL(`/?code=AB3D5F`)を共有(QR コード等で案内)
 4. `/admin/s/:id` で質問の確認・回答・回答済み管理、参考情報の共有、アンケートの配信を行う(アンケートは下書きの編集・既存アンケートからの複製が可能)
 5. スクリーン投影には `/admin/s/:id/present`(投影モード)を使用
+6. 受講者へ記録を配るときは「PDF 出力」(`/admin/s/:id/export`)を開き、不要な項目を外してから「PDF に保存」。除外と伏せる語句は保存されない
 
 ### 参加者(受講者)
 
@@ -99,6 +101,7 @@ Turnstile widget の許可ドメイン(ダッシュボード → Turnstile → D
 | `/admin/dashboard` | セッション / テンプレート管理 |
 | `/admin/s/:id` | セッション管理(質問 / 参考情報 / アンケート配信) |
 | `/admin/s/:id/present` | 投影モード(大画面表示) |
+| `/admin/s/:id/export` | PDF 出力(質疑応答 + 参考情報の配布用) |
 
 ## 運用: 認証情報の失効(ローテーション)
 

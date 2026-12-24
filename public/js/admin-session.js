@@ -141,6 +141,7 @@
         ? '<span class="badge badge-status-active">開催中</span>'
         : '<span class="badge badge-status-ended">終了</span>';
     $("present-link").href = `/admin/s/${encodeURIComponent(s.id)}/present`;
+    $("export-link").href = `/admin/s/${encodeURIComponent(s.id)}/export`;
     $("end-session-btn").hidden = s.status !== "active";
   }
 

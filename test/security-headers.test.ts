@@ -17,6 +17,7 @@ const HTML_PATHS = [
   "/admin/dashboard",
   "/admin/s/some-id",
   "/admin/s/some-id/present",
+  "/admin/s/some-id/export",
 ];
 
 describe("セキュリティヘッダ(CSP)", () => {

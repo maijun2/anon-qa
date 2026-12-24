@@ -51,6 +51,7 @@ jobs:
           exit 1
       - run: npm run e2e:ui
       - run: npm run e2e:main
+      - run: npm run e2e:export
       - if: failure()
         run: cat wrangler-dev.log
 

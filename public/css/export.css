@@ -1,0 +1,306 @@
+/* PDF 出力ページ(/admin/s/:id/export)。画面のプレビューと印刷で同じ構造を使う */
+body.export {
+  background: var(--bg);
+}
+
+.export-bar {
+  background: var(--bg-subtle);
+  border-bottom: 1px solid var(--border);
+}
+
+/* 保存ボタンと状態だけを固定し、設定欄は一覧と一緒にスクロールさせる */
+.export-bar-main {
+  position: sticky;
+  top: 0;
+  z-index: 10;
+}
+
+.export-bar-inner,
+.export-doc {
+  max-width: 860px;
+  margin: 0 auto;
+  padding: 12px 20px;
+}
+
+.export-bar p {
+  margin: 4px 0;
+}
+
+.export-bar-main .export-bar-inner {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 12px;
+}
+
+.export-bar textarea {
+  display: block;
+  width: 100%;
+  margin: 4px 0;
+  resize: vertical;
+}
+
+.export-caution {
+  font-weight: 600;
+}
+
+.export-error {
+  color: var(--danger);
+  font-weight: 600;
+}
+
+.export-doc {
+  padding-bottom: 64px;
+  line-height: 1.75;
+}
+
+.export-doc h1 {
+  font-size: 1.6rem;
+  margin: 16px 0 4px;
+}
+
+.export-meta {
+  color: var(--text-muted);
+  margin: 0 0 28px;
+}
+
+.export-doc h2 {
+  font-size: 1.25rem;
+  border-bottom: 2px solid var(--accent);
+  padding-bottom: 4px;
+  margin: 40px 0 16px;
+}
+
+.export-doc h3 {
+  font-size: 1rem;
+  margin: 18px 0 4px;
+}
+
+.export-doc h4 {
+  font-size: 1rem;
+  margin: 0;
+}
+
+.export-doc nav ol {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+
+.export-doc nav a {
+  display: flex;
+  gap: 10px;
+  padding: 3px 0;
+  color: var(--text);
+  text-decoration: none;
+}
+
+.export-doc nav b {
+  flex: none;
+  min-width: 2.8em;
+  color: var(--accent);
+}
+
+.export-doc nav span {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.export-question,
+.export-material {
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  padding: 14px 18px;
+  margin: 0 0 18px;
+  /* 目次から移動したときに操作バーで隠れないようにする */
+  scroll-margin-top: 84px;
+}
+
+.export-doc header {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+
+.export-doc time {
+  color: var(--text-muted);
+  font-size: 0.82rem;
+}
+
+.export-doc .question > header b {
+  color: var(--accent);
+  font-size: 1.15rem;
+}
+
+.export-doc .question > p {
+  font-weight: 600;
+}
+
+.export-doc .tag {
+  border: 1px solid var(--border);
+  border-radius: 4px;
+  padding: 0 6px;
+  color: var(--text-muted);
+  font-size: 0.78rem;
+}
+
+.export-doc p:not(.export-meta) {
+  margin: 6px 0;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+
+.export-doc pre {
+  margin: 8px 0;
+  padding: 10px 12px;
+  border-radius: 6px;
+  background: var(--bg-subtle);
+  font-size: 0.88rem;
+  line-height: 1.5;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+
+.export-doc figure {
+  margin: 10px 0;
+}
+
+.export-doc img {
+  display: block;
+  max-width: 100%;
+  height: auto;
+  border: 1px solid var(--border);
+  border-radius: 6px;
+}
+
+.export-answer {
+  border-left: 4px solid var(--accent);
+  border-radius: 0 6px 6px 0;
+  background: #f5f8ff;
+  padding: 8px 14px;
+  margin-top: 12px;
+}
+
+.export-answer header b {
+  color: var(--accent);
+  font-size: 0.9rem;
+}
+
+.export-answer.participant {
+  border-color: var(--text-muted);
+  background: var(--bg-subtle);
+}
+
+.export-answer.participant header b {
+  color: var(--text-muted);
+}
+
+.export-toggle {
+  margin-left: auto;
+  min-height: 32px;
+  padding: 2px 12px;
+  border: 1px solid var(--border);
+  border-radius: 6px;
+  background: var(--bg);
+  color: var(--text);
+  font: inherit;
+  font-size: 0.82rem;
+  cursor: pointer;
+}
+
+.export-toggle:hover {
+  border-color: var(--accent);
+}
+
+.export-doc figure .export-toggle {
+  display: block;
+  margin: 0 0 6px auto;
+}
+
+/* 除外中: 画面では薄く残して戻せるようにし、印刷では消す(下の @media print) */
+.export-doc .excluded > :not(header):not(.export-toggle):not(.keep):not(section),
+.export-doc .excluded > .keep > * > :not(header),
+.export-doc .excluded > header > :not(.export-toggle) {
+  opacity: 0.35;
+}
+
+@page {
+  size: A4;
+  margin: 16mm 14mm 18mm;
+
+  @bottom-center {
+    content: counter(page) " / " counter(pages);
+    color: #5b6472;
+    font-size: 8pt;
+  }
+}
+
+@media print {
+  .export-bar,
+  .export-toggle,
+  .excluded {
+    display: none !important;
+  }
+
+  body.export {
+    font-size: 10pt;
+    -webkit-print-color-adjust: exact;
+    print-color-adjust: exact;
+  }
+
+  .export-doc {
+    max-width: none;
+    padding: 0;
+    line-height: 1.55;
+  }
+
+  .export-doc h1 {
+    margin-top: 0;
+  }
+
+  .export-doc h2 {
+    margin-top: 24px;
+  }
+
+  .export-question {
+    border: 0;
+    border-top: 1px solid var(--border);
+    border-radius: 0;
+    padding: 12px 0 4px;
+    margin-bottom: 10px;
+  }
+
+  /* 投稿・画像の途中で改ページしない(1 ページを超えるものだけ分割される) */
+  .keep,
+  .export-answer,
+  .export-material,
+  .export-doc figure,
+  .export-doc img,
+  .export-doc pre,
+  .export-doc li {
+    break-inside: avoid;
+  }
+
+  .export-doc h2,
+  .export-doc h3,
+  .export-doc header {
+    break-after: avoid;
+  }
+
+  .export-doc p {
+    orphans: 3;
+    widows: 3;
+  }
+
+  .export-doc img {
+    max-height: 70mm;
+    width: auto;
+  }
+
+  .export-materials > h2 {
+    break-before: page;
+    margin-top: 0;
+  }
+}
