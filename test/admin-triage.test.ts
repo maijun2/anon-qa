@@ -9,7 +9,7 @@
 //     question:deleted が各件 broadcast される
 import { SELF, env } from "cloudflare:test";
 import { beforeAll, describe, expect, it } from "vitest";
-import { QUESTIONS_PAGE_SIZE } from "../src/db";
+import { QUESTIONS_BULK_LIMIT, QUESTIONS_PAGE_SIZE } from "../src/db";
 import {
   BASE,
   adminLogin,
@@ -37,6 +37,7 @@ interface ListedQuestion {
   isAnswered: boolean;
   votes: number;
   createdAt: number;
+  answers: { body: string }[];
 }
 
 interface ListResponse {
@@ -189,6 +190,30 @@ describe("講師の検索・フィルタ・ソート", () => {
     const newest = await fetchList(session.id, cookie, "?sort=new");
     expect(newest.data.questions).toHaveLength(QUESTIONS_PAGE_SIZE);
     expect(newest.data.nextCursor).not.toBeNull();
+  });
+
+  // 回帰: D1 のバインド変数は 1 クエリ 100 個まで。質問 ID を個別にバインドすると 101 件以上で 500 になる
+  it("質問が 100 件を超えても sort=votes と検索が一括取得の上限まで返信込みで返る", async () => {
+    const cookie = await adminLogin();
+    const session = await createSession(cookie, "100 件超の一括取得検証");
+    const seeds: SeedQuestion[] = [];
+    for (let i = 0; i < QUESTIONS_BULK_LIMIT; i++) seeds.push({ body: `大量検証 ${i}` });
+    await seedQuestions(session.id, seeds);
+    await env.DB.prepare(
+      `INSERT INTO answers (id, question_id, body, created_at)
+       SELECT 'bulk-' || id, id, '回答: ' || body, created_at FROM questions WHERE session_id = ?`,
+    )
+      .bind(session.id)
+      .run();
+
+    for (const query of ["?sort=votes", `?q=${encodeURIComponent("大量検証")}`]) {
+      const { data } = await fetchList(session.id, cookie, query);
+      expect(data.questions).toHaveLength(QUESTIONS_BULK_LIMIT);
+      // 返信が正しい質問に紐づいていること
+      for (const q of data.questions) {
+        expect(q.answers.map((a) => a.body)).toEqual([`回答: ${q.body}`]);
+      }
+    }
   });
 
   it("sort=old も keyset カーソルで重複なく全件を辿れる", async () => {
