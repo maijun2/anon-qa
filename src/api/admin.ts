@@ -15,7 +15,7 @@ import {
   type QuestionListOptions,
 } from "../db";
 import { errorJson, json, readJson } from "../http";
-import { deleteImage, deleteQuestionImages, deleteSessionImages, uploadImage } from "../images";
+import { deleteImage, deleteQuestionImages, deleteSessionImages, imageExists, uploadImage } from "../images";
 import { broadcast, checkLoginRateLimit } from "../realtime";
 import type { Env, MaterialRow, QuestionRow, SessionRow, SurveyOptionRow, SurveyRow } from "../types";
 
@@ -262,6 +262,13 @@ interface MaterialInput {
   title?: string;
   url?: string;
   body?: string;
+  /** 添付画像。更新時は 省略 = 現状維持 / null = 外す / 文字列 = 差し替え */
+  imageKey?: string | null;
+}
+
+async function isValidMaterialImage(env: Env, session: SessionRow, imageKey: unknown): Promise<boolean> {
+  if (imageKey === undefined || imageKey === null) return true;
+  return typeof imageKey === "string" && imageKey !== "" && (await imageExists(env, session.id, imageKey));
 }
 
 async function broadcastMaterials(env: Env, session: SessionRow): Promise<void> {
@@ -284,6 +291,7 @@ async function handleAdminMaterials(
     const body = await readJson<MaterialInput>(request);
     const title = body?.title?.trim();
     if (!title) return errorJson("タイトルを入力してください", 400);
+    if (!(await isValidMaterialImage(env, session, body?.imageKey))) return errorJson("画像が見つかりません", 400);
     const max = await env.DB.prepare("SELECT COALESCE(MAX(sort_order), 0) AS n FROM materials WHERE session_id = ?")
       .bind(session.id)
       .first<{ n: number }>();
@@ -294,12 +302,22 @@ async function handleAdminMaterials(
       title,
       url: body?.url?.trim() || null,
       body: body?.body?.trim() || null,
+      image_key: body?.imageKey ?? null,
       sort_order: (max?.n ?? 0) + 1,
     };
     await env.DB.prepare(
-      "INSERT INTO materials (id, session_id, module, title, url, body, sort_order) VALUES (?, ?, ?, ?, ?, ?, ?)",
+      "INSERT INTO materials (id, session_id, module, title, url, body, image_key, sort_order) VALUES (?, ?, ?, ?, ?, ?, ?, ?)",
     )
-      .bind(material.id, material.session_id, material.module, material.title, material.url, material.body, material.sort_order)
+      .bind(
+        material.id,
+        material.session_id,
+        material.module,
+        material.title,
+        material.url,
+        material.body,
+        material.image_key,
+        material.sort_order,
+      )
       .run();
     await broadcastMaterials(env, session);
     return json({ material: publicMaterial(material) }, 201);
@@ -330,15 +348,27 @@ async function handleAdminMaterials(
     const body = await readJson<MaterialInput>(request);
     const title = body?.title?.trim() ?? material.title;
     if (!title) return errorJson("タイトルを入力してください", 400);
-    await env.DB.prepare("UPDATE materials SET module = ?, title = ?, url = ?, body = ? WHERE id = ?")
-      .bind(body?.module?.trim() ?? material.module, title, body?.url?.trim() || null, body?.body?.trim() || null, material.id)
+    if (!(await isValidMaterialImage(env, session, body?.imageKey))) return errorJson("画像が見つかりません", 400);
+    const imageKey = body?.imageKey === undefined ? material.image_key : body.imageKey;
+    await env.DB.prepare("UPDATE materials SET module = ?, title = ?, url = ?, body = ?, image_key = ? WHERE id = ?")
+      .bind(
+        body?.module?.trim() ?? material.module,
+        title,
+        body?.url?.trim() || null,
+        body?.body?.trim() || null,
+        imageKey,
+        material.id,
+      )
       .run();
+    // DB 更新の成功後に消す(先に消すと、更新失敗時に画像だけ失われる)
+    if (imageKey !== material.image_key) await deleteImage(env, session.id, material.image_key);
     await broadcastMaterials(env, session);
     return json({ ok: true });
   }
 
   if (rest.length === 1 && method === "DELETE") {
     await env.DB.prepare("DELETE FROM materials WHERE id = ?").bind(material.id).run();
+    await deleteImage(env, session.id, material.image_key);
     await broadcastMaterials(env, session);
     return json({ ok: true });
   }

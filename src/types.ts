@@ -60,6 +60,7 @@ export interface MaterialRow {
   title: string;
   url: string | null;
   body: string | null;
+  image_key: string | null;
   sort_order: number;
 }
 

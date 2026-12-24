@@ -46,6 +46,11 @@ export async function getImage(env: Env, session: SessionRow, imageId: string): 
   });
 }
 
+/** 指定セッションの画像として R2 に存在するか(他セッションのキーや誤ったキーの登録を防ぐ) */
+export async function imageExists(env: Env, sessionId: string, imageId: string): Promise<boolean> {
+  return (await env.IMAGES.head(r2Key(sessionId, imageId))) !== null;
+}
+
 export async function deleteImage(env: Env, sessionId: string, imageId: string | null): Promise<void> {
   if (imageId) await env.IMAGES.delete(r2Key(sessionId, imageId));
 }

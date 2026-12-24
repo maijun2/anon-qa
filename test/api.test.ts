@@ -838,6 +838,97 @@ describe("アンケート", () => {
   });
 });
 
+describe("参考情報の画像添付", () => {
+  interface Material {
+    id: string;
+    title: string;
+    imageKey: string | null;
+  }
+
+  async function setup() {
+    const cookie = await adminLogin();
+    const session = await createSession(cookie);
+    const base = `${BASE}/api/admin/sessions/${session.id}`;
+    const upload = async (): Promise<string> => {
+      const form = new FormData();
+      form.append("file", new File([new Uint8Array([137, 80, 78, 71])], "a.png", { type: "image/png" }));
+      const res = await SELF.fetch(`${base}/images`, { method: "POST", headers: { Cookie: cookie }, body: form });
+      return ((await res.json()) as { imageKey: string }).imageKey;
+    };
+    const send = (method: string, path: string, data?: object) =>
+      SELF.fetch(`${base}/materials${path}`, {
+        method,
+        headers: { Cookie: cookie, "Content-Type": "application/json" },
+        body: data && JSON.stringify(data),
+      });
+    const create = async (data: object): Promise<Material> =>
+      ((await (await send("POST", "", data)).json()) as { material: Material }).material;
+    const current = async (): Promise<Material[]> =>
+      ((await (await send("GET", "")).json()) as { materials: Material[] }).materials;
+    const stored = async (key: string) => (await env.IMAGES.head(`${session.id}/${key}`)) !== null;
+    return { cookie, session, upload, send, create, current, stored };
+  }
+
+  it("画像付きで登録でき、参加者にも imageKey が届く。画像なしは null", async () => {
+    const { session, upload, create } = await setup();
+    const imageKey = await upload();
+    expect((await create({ title: "構成図", imageKey })).imageKey).toBe(imageKey);
+    expect((await create({ title: "画像なし" })).imageKey).toBeNull();
+
+    const res = await SELF.fetch(`${BASE}/api/s/${session.code}/materials`, {
+      headers: participantHeaders(await enter(session.code)),
+    });
+    const { materials } = (await res.json()) as { materials: Material[] };
+    expect(materials.map((m) => m.imageKey)).toEqual([imageKey, null]);
+  });
+
+  it("更新は 省略 = 維持 / 文字列 = 差し替え / null = 外す で、不要になった画像は R2 から消える", async () => {
+    const { upload, send, create, current, stored } = await setup();
+    const first = await upload();
+    const second = await upload();
+    const { id } = await create({ title: "手順", imageKey: first });
+
+    expect((await send("PATCH", `/${id}`, { title: "手順(改)" })).status).toBe(200);
+    expect(await current()).toMatchObject([{ title: "手順(改)", imageKey: first }]);
+    expect(await stored(first)).toBe(true);
+
+    expect((await send("PATCH", `/${id}`, { title: "手順", imageKey: second })).status).toBe(200);
+    expect((await current())[0].imageKey).toBe(second);
+    expect(await stored(first)).toBe(false);
+    expect(await stored(second)).toBe(true);
+
+    // 同じ画像を送り直しても消さない
+    expect((await send("PATCH", `/${id}`, { title: "手順", imageKey: second })).status).toBe(200);
+    expect(await stored(second)).toBe(true);
+
+    expect((await send("PATCH", `/${id}`, { title: "手順", imageKey: null })).status).toBe(200);
+    expect((await current())[0].imageKey).toBeNull();
+    expect(await stored(second)).toBe(false);
+  });
+
+  it("参考情報を削除すると画像も R2 から消える", async () => {
+    const { upload, send, create, current, stored } = await setup();
+    const imageKey = await upload();
+    const { id } = await create({ title: "削除対象", imageKey });
+    expect((await send("DELETE", `/${id}`)).status).toBe(200);
+    expect(await current()).toEqual([]);
+    expect(await stored(imageKey)).toBe(false);
+  });
+
+  it("存在しない画像・他セッションの画像は 400 で、既存の内容を変えない", async () => {
+    const { upload, send, create, current, stored } = await setup();
+    const other = await setup();
+    const imageKey = await upload();
+    const { id } = await create({ title: "既存", imageKey });
+    for (const bad of [crypto.randomUUID(), await other.upload(), "", 1]) {
+      expect((await send("POST", "", { title: "不正", imageKey: bad })).status).toBe(400);
+      expect((await send("PATCH", `/${id}`, { title: "不正", imageKey: bad })).status).toBe(400);
+    }
+    expect(await current()).toMatchObject([{ title: "既存", imageKey }]);
+    expect(await stored(imageKey)).toBe(true);
+  });
+});
+
 describe("テンプレート", () => {
   it("テンプレートからセッションへ参考情報・アンケート(draft)がコピーされる", async () => {
     const cookie = await adminLogin();
